@@ -15,7 +15,7 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
-> 作者：baby。当前由 [SirilLM/siri-llm](<https://github.com/SirilLM/siri-llm>) 仓库维护。
+> 作者：baby。原仓库 [SirilLM/siri-llm](<https://github.com/SirilLM/siri-llm>)，本仓库是 [Myname124/siri-llm](<https://github.com/Myname124/siri-llm>) 的 fork，模块和脚本都从本仓库加载。
 
 Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
 
@@ -23,6 +23,15 @@ Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用�
 支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
 Responses、Claude 格式和 DeepSeek 可以打开联网搜索，回答附来源卡片。
 Gemini、ChatGPT 和 Grok 可以基于你发来的照片改图。
+
+## 关于这个 fork
+
+本仓库是 [SirilLM/siri-llm](<https://github.com/SirilLM/siri-llm>) 的 fork，代码和上游保持一致，只改了仓库地址：
+
+- 所有安装链接都指向本仓库的 raw 地址。
+- `dist/` 里的五个脚本按 `SCRIPT_BASE=https://raw.githubusercontent.com/Myname124/siri-llm/main/dist` 构建，模块里的 `script-path` 和图标也都指向本仓库，不再请求上游。
+
+这样上游更新不会影响已安装的模块；想要新版时，从上游合并后再重新构建一次即可（见[开发说明](docs/DEVELOPMENT.md)）。
 
 ## 打开方法
 
@@ -35,25 +44,25 @@ Gemini、ChatGPT 和 Grok 可以基于你发来的照片改图。
 
 ### Surge/Egern 模块
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.sgmodule
+https://raw.githubusercontent.com/Myname124/siri-llm/main/Siri.LLM.sgmodule
 
 ### Loon 插件
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.lpx
+https://raw.githubusercontent.com/Myname124/siri-llm/main/Siri.LLM.lpx
 
 ### Quantumult X 远程重写
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.quanx.conf
+https://raw.githubusercontent.com/Myname124/siri-llm/main/Siri.LLM.quanx.conf
 
 ### Stash 覆写
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.stoverride
+https://raw.githubusercontent.com/Myname124/siri-llm/main/Siri.LLM.stoverride
 
 覆写参数需要 Stash 5.0 及以上。
 
 ### Shadowrocket 模块
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.shadowrocket.sgmodule
+https://raw.githubusercontent.com/Myname124/siri-llm/main/Siri.LLM.shadowrocket.sgmodule
 
 脚本用 WebView 引擎，需要 Shadowrocket 2.2.78 及以上。
 
