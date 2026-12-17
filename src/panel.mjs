@@ -120,14 +120,14 @@ export async function runPanel() {
  * @returns {{when:string,feature:string,pass:boolean,ok:boolean,kind:string,seconds:string,chars:number,label:string,model:string,error:string}} 整理后的一条
  */
 export const describeEntry = entry => ({
-	when: stamp(entry.t),
-	feature: entry.feature ?? "chat",
-	pass: entry.pass === true,
-	ok: entry.ok === true,
-	kind: entry.kind ?? "text",
-	seconds: typeof entry.ms === "number" ? seconds(entry.ms) : "",
-	chars: entry.chars ?? 0,
-	label: entry.label ?? "",
-	model: entry.model ?? "",
-	error: entry.error ?? "",
+	when: stamp(entry?.t),
+	feature: entry?.feature ?? "chat",
+	pass: entry?.pass === true,
+	ok: entry?.ok === true,
+	kind: entry?.kind ?? "text",
+	seconds: typeof entry?.ms === "number" ? seconds(entry.ms) : "",
+	chars: entry?.chars ?? 0,
+	label: entry?.label ?? "",
+	model: entry?.model ?? "",
+	error: entry?.error ?? "",
 });

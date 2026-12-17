@@ -29,8 +29,11 @@ export class Storage extends BaseStorage {
 
 /** util 的 fetch；Quantumult X 要字节（binary-mode）时它会丢掉 bodyBytes，这里直接调 $task.fetch 取 */
 export function fetch(request) {
-	if ($app !== "Quantumult X" || !request["binary-mode"]) return baseFetch(request);
-	const { url, method = "GET", headers, policy, timeout = 5 } = request;
+	// 超时至少要 1 秒：传 0 或负数时各平台的行为不一样（有的当成「不超时」，一直挂到脚本被杀）
+	const timeout = Math.max(1, Math.ceil(Number(request.timeout) || 0));
+	const safe = timeout === request.timeout ? request : { ...request, timeout };
+	if ($app !== "Quantumult X" || !request["binary-mode"]) return baseFetch(safe);
+	const { url, method = "GET", headers, policy } = safe;
 	return Promise.race([
 		globalThis.$task.fetch({ url, method, headers, ...(policy && { opts: { policy } }) }).then(
 			response => ({ ok: response.statusCode >= 200 && response.statusCode < 300, status: response.statusCode, headers: response.headers, bodyBytes: new Uint8Array(response.bodyBytes ?? 0) }),

@@ -122,7 +122,10 @@ export function parseSiriRequest(body, { clean = true } = {}) {
  * @returns {{role:string,parts:object[]}[]} 新数组，不修改入参
  */
 export function stripImages(messages, notice = IMAGE_NOTICE) {
-	return messages.map(m => ({ ...m, parts: m.parts.map(p => (p.type === "image" ? { type: "text", text: notice } : p)) }));
+	return (Array.isArray(messages) ? messages : []).map(m => ({
+		role: m?.role === "assistant" ? "assistant" : "user",
+		parts: (Array.isArray(m?.parts) ? m.parts : []).map(p => (p?.type === "image" ? { type: "text", text: notice } : p)),
+	}));
 }
 
 /**

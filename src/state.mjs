@@ -102,7 +102,12 @@ export function saveImage({ id, mime, b64 }) {
 		for (const key of written) Storage.removeItem(key);
 		throw error;
 	}
-	const kept = [...(readState().images ?? []).map(entry => (typeof entry === "string" ? { id: entry, n: 1 } : entry)), { id, n: parts }];
+	const kept = [
+		...(Array.isArray(readState().images) ? readState().images : [])
+			.map(entry => (typeof entry === "string" ? { id: entry, n: 1 } : entry))
+			.filter(entry => entry && typeof entry === "object" && typeof entry.id === "string" && Number.isInteger(entry.n) && entry.n >= 1 && entry.n <= MAX_CHUNKS),
+		{ id, n: parts },
+	];
 	let chunks = kept.reduce((sum, entry) => sum + entry.n, 0);
 	while (kept.length > 1 && (kept.length > KEEP_IMAGES || chunks > KEEP_CHUNKS)) {
 		const old = kept.shift();

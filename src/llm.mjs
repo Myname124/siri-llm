@@ -48,6 +48,8 @@ const BUSY_STATUS = 503;
 const BUSY_PAUSE_MS = 1000;
 /** 剩下的时间不到这么多秒，就不重发了 */
 const MIN_RETRY_SECONDS = 10;
+/** 一次请求至少要留这么多秒，否则底层会把 0 当成「不超时」，或者直接当成超时立刻失败 */
+const MIN_TIMEOUT_SECONDS = 1;
 
 /**
  * 发请求。连接被对方断开、或上游回 503（太忙），剩下的时间又够用时，自动重发一次（重发的超时是剩下的时间）。
@@ -68,14 +70,14 @@ export async function fetchWithRetry(request, now = Date.now, pause = wait) {
 	} catch (error) {
 		left = secondsLeft();
 		if (!DROPPED.test(failureText(error)) || left < MIN_RETRY_SECONDS) throw error;
-		return fetch({ ...request, timeout: left });
+		return fetch({ ...request, timeout: Math.max(MIN_TIMEOUT_SECONDS, left) });
 	}
 	if (response.status !== BUSY_STATUS) return response;
 	left = secondsLeft();
 	if (left < MIN_RETRY_SECONDS) return response;
 	log.info(`上游回 ${BUSY_STATUS}（太忙），${BUSY_PAUSE_MS / 1000} 秒后重发一次`);
 	await pause(BUSY_PAUSE_MS);
-	return fetch({ ...request, timeout: left - BUSY_PAUSE_MS / 1000 });
+	return fetch({ ...request, timeout: Math.max(MIN_TIMEOUT_SECONDS, left - BUSY_PAUSE_MS / 1000) });
 }
 
 /**
@@ -184,6 +186,28 @@ function setTools(body, tools, serverTools, shape) {
 }
 
 /**
+ * Claude（Anthropic）对消息的要求比 OpenAI 严：必须以 user 开头、role 必须交替、每条 content 不能为空。
+ * 追问时取回的前文被裁剪过，或用户连发两次，都可能违反这些要求，上游会直接回 400。
+ * 这里合并相邻的同角色消息、丢掉开头的 assistant、去掉空消息；全空了就补一句占位。
+ * @param {{role:string,parts:object[]}[]} messages 内部消息
+ * @returns {{role:string,content:object[]}[]} 符合 Claude 要求的消息
+ */
+function anthropicMessages(messages) {
+	const merged = [];
+	for (const message of messages) {
+		const content = message.parts.map(anthropicBlock).filter(block => !(block.type === "text" && !block.text.trim()));
+		if (content.length === 0) continue;
+		const role = message.role === "assistant" ? "assistant" : "user";
+		const last = merged.at(-1);
+		if (last?.role === role) last.content.push(...content);
+		else merged.push({ role, content });
+	}
+	// 第一条必须是 user；前面的 assistant（前文被裁掉后可能出现）Claude 不接受
+	while (merged.length > 0 && merged[0].role !== "user") merged.shift();
+	return merged.length > 0 ? merged : [{ role: "user", content: [{ type: "text", text: "（空）" }] }];
+}
+
+/**
  * 按配置构造发给模型的请求（非流式：Surge 脚本只能等完整结果再一次性返回给 Siri）。
  * 接口格式有四种：openai（/chat/completions）、responses（/responses）、anthropic（/messages）、azure（Azure OpenAI 的部署地址）。
  * 自定义服务商里填的「额外请求头」「额外请求体参数」最后合并进去，同名的以用户填的为准。
@@ -201,7 +225,7 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 			model: cfg.model,
 			max_tokens: maxTokens || ANTHROPIC_DEFAULT_MAX_TOKENS,
 			system,
-			messages: messages.map(m => ({ role: m.role, content: m.parts.map(anthropicBlock) })),
+			messages: anthropicMessages(messages),
 		};
 		setTools(body, tools, serverTools, t => ({ name: t.name, description: t.description, input_schema: t.parameters }));
 		return finish(endpoint(cfg.baseURL, "/messages"), body);
@@ -268,9 +292,10 @@ function toolArguments(raw) {
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  */
 function extractResponses(json) {
-	const parts = json.output
+	const output = Array.isArray(json.output) ? json.output.filter(item => item && typeof item === "object") : [];
+	const parts = output
 		.filter(item => item.type === "message")
-		.flatMap(item => (typeof item.content === "string" ? [{ type: "output_text", text: item.content }] : Array.isArray(item.content) ? item.content : []));
+		.flatMap(item => (typeof item.content === "string" ? [{ type: "output_text", text: item.content }] : Array.isArray(item.content) ? item.content.filter(part => part && typeof part === "object") : []));
 	const text = parts
 		.filter(part => part.type === "output_text" || part.type === "text")
 		.map(part => part.text ?? "")
@@ -281,7 +306,7 @@ function extractResponses(json) {
 		.join("");
 	return {
 		text: text || refusal || (typeof json.output_text === "string" ? json.output_text : ""),
-		toolCalls: json.output.filter(item => item.type === "function_call").map(item => ({ name: item.name, arguments: toolArguments(item.arguments) })),
+		toolCalls: output.filter(item => item.type === "function_call").map(item => ({ name: item.name, arguments: toolArguments(item.arguments) })),
 	};
 }
 
@@ -338,6 +363,7 @@ export function extractAnnotations(json, out = [], seen = new Set()) {
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  */
 function extractAnswer(json) {
+	if (!json || typeof json !== "object") throw new UpstreamError("上游返回的内容看不懂（不是 JSON 对象）。");
 	if (json.type === "error" || json.error) throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json))}`);
 	// OpenAI Responses：整段返回的是 output 数组；流式分片的事件名都以 response. 开头，只有 output_text.delta 里有文字
 	if (json.type === "response.output_text.delta") return { text: String(json.delta ?? ""), toolCalls: [] };
@@ -347,33 +373,64 @@ function extractAnswer(json) {
 	// Anthropic：content 是 block 数组；流式分片是 content_block_delta
 	if (json.type === "content_block_delta") return { text: json.delta?.type === "text_delta" ? json.delta.text : "", toolCalls: [] };
 	if (Array.isArray(json.content)) {
+		const blocks = json.content.filter(block => block && typeof block === "object");
 		return {
-			text: json.content
+			text: blocks
 				.filter(block => block.type === "text")
-				.map(block => block.text)
+				.map(block => block.text ?? "")
 				.join(""),
-			toolCalls: json.content.filter(block => block.type === "tool_use").map(block => ({ name: block.name, arguments: toolArguments(block.input) })),
+			toolCalls: blocks.filter(block => block.type === "tool_use").map(block => ({ name: block.name, arguments: toolArguments(block.input) })),
 		};
 	}
 	// OpenAI：message.content 可能是字符串或分段数组；流式分片是 delta.content
 	const choice = json.choices?.[0];
 	const message = choice?.message;
 	const content = message?.content ?? choice?.delta?.content ?? message?.refusal;
+	const calls = Array.isArray(message?.tool_calls) ? message.tool_calls.filter(call => call && typeof call === "object") : [];
 	return {
-		text: Array.isArray(content) ? content.map(part => part.text ?? "").join("") : typeof content === "string" ? content : "",
-		toolCalls: (message?.tool_calls ?? []).map(call => ({ name: call.function?.name, arguments: toolArguments(call.function?.arguments) })),
+		text: Array.isArray(content) ? content.filter(part => part && typeof part === "object").map(part => part.text ?? "").join("") : typeof content === "string" ? content : "",
+		toolCalls: calls.map(call => ({ name: call.function?.name, arguments: toolArguments(call.function?.arguments) })),
 	};
 }
 
 /**
  * 回答和工具调用之外，再带上网址引用（没有引用就不带 annotations）。
+ * 顺便记下「为什么没有内容」：思考模型把额度花在思考上、内容被审核拦掉时，
+ * 上游回的是 200 但正文为空，直接说「模型没有返回内容」用户完全不知道该怎么办。
  * @param {object} json 解析后的响应
- * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[]}} 回答、工具调用和引用
+ * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[],emptyReason?:string}} 回答、工具调用和引用
  */
 function extractReply(json) {
 	const reply = extractAnswer(json);
 	const annotations = extractAnnotations(json);
-	return annotations.length > 0 ? { ...reply, annotations } : reply;
+	const reason = reply.text.trim() ? undefined : emptyReason(json);
+	return {
+		...reply,
+		...(annotations.length > 0 && { annotations }),
+		...(reason && { emptyReason: reason }),
+	};
+}
+
+/**
+ * 上游回了 200 但正文是空的，多半是这几种情况。给用户一句能照着做的说明。
+ * @param {object} json 解析后的响应
+ * @returns {string} 原因说明；看不出原因时是空字符串
+ */
+function emptyReason(json) {
+	const choice = json?.choices?.[0];
+	const finish = String(choice?.finish_reason ?? "");
+	const message = choice?.message ?? {};
+	const thinking = typeof message.reasoning_content === "string" || typeof message.reasoning === "string" || Array.isArray(message.reasoning);
+	if (finish === "content_filter") return "回答被服务商的内容审核拦下了，换个说法再试一次。";
+	if (finish === "length") {
+		return thinking
+			? "模型把这次的长度额度都用在了思考上，还没开始写回答就到头了。请在设置面板的「通用」里把「回答长度上限」调大，或者换一个不带思考的模型。"
+			: "回答还没写完就到了长度上限。请在设置面板的「通用」里把「回答长度上限」调大。";
+	}
+	if (thinking) return "模型只返回了思考过程，没有写回答。可以换一个不带思考的模型，或者把「回答长度上限」调大。";
+	const reason = String(json?.error?.message ?? "");
+	if (/content|safety|policy|\u5ba1\u6838/i.test(reason)) return "回答被服务商的内容审核拦下了，换个说法再试一次。";
+	return "";
 }
 
 /**
@@ -398,27 +455,46 @@ export function parseResponse(status, body, contentType) {
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[]}} 回答文本、工具调用和网址引用
  */
 function parseReplyBody(body, status, contentType) {
-	if (/^\s*(data|event):/.test(body)) {
+	// 有的中转会在最前面加 BOM 或几个空行，判断和切分之前先去掉
+	const text = body.replace(/^\uFEFF/, "");
+	// SSE 的分片以 data: 开头；只有注释行（如 ": ping" 心跳）时也算 SSE，交给下面按「没有内容」处理
+	if (/^\s*(data|event|:)/.test(text)) {
 		const annotations = [];
 		const seen = new Set();
-		const text = body
+		// 按 SSE 规范把同一个事件里的多行 data: 拼起来；解不开的行（心跳、注释、非标准分片）跳过，不能让整次请求失败
+		const payloads = text
 			.split(/\r?\n\r?\n/)
-			.flatMap(block => block.split(/\r?\n/).filter(line => line.startsWith("data:")))
-			.map(line => line.slice(5).trim())
-			.filter(data => data && data !== "[DONE]")
-			.map(data => {
-				const chunk = JSON.parse(data);
+			.map(block =>
+				block
+					.split(/\r?\n/)
+					.filter(line => line.startsWith("data:"))
+					.map(line => line.slice(5).trim())
+					.join("\n")
+					.trim(),
+			)
+			.filter(data => data && data !== "[DONE]");
+		const chunks = [];
+		for (const data of payloads) {
+			try {
+				chunks.push(JSON.parse(data));
+			} catch {
+				// 不是 JSON 的分片（心跳、keep-alive、网关注释）直接忽略
+			}
+		}
+		if (chunks.length === 0 && payloads.length > 0) throw notJsonError(status, payloads.join("\n").slice(0, 500), contentType);
+		const answer = chunks
+			.map(chunk => {
 				extractAnnotations(chunk, annotations, seen);
 				return extractAnswer(chunk).text;
 			})
 			.join("");
-		return { text, toolCalls: [], ...(annotations.length > 0 && { annotations }) };
+		return { text: answer, toolCalls: [], ...(annotations.length > 0 && { annotations }) };
 	}
 	let json;
 	try {
-		json = JSON.parse(body);
+		json = JSON.parse(text);
 	} catch {
-		throw notJsonError(status, body, contentType);
+		throw notJsonError(status, text, contentType);
 	}
 	return extractReply(json);
 }

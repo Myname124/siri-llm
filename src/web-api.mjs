@@ -118,15 +118,19 @@ export function buildView() {
 
 	const balance = cfg.ok ? cachedBalance(cfg) : undefined;
 	const test = state.test?.provider === cfg.provider && state.test?.model === cfg.model ? state.test : null;
-	const records = Array.isArray(state.history) ? state.history : [];
+	// 存储里的历史记录可能来自旧版本、也可能被写坏，只认对象，数字类字段也强制成数字
+	const records = (Array.isArray(state.history) ? state.history : []).filter(entry => entry && typeof entry === "object");
 	const finished = records.filter(entry => entry.ok === true && typeof entry.ms === "number");
-	const total = (state.ok ?? 0) + (state.fail ?? 0);
+	const count = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
+	const ok = count(state.ok);
+	const fail = count(state.fail);
+	const total = ok + fail;
 	const stats = {
-		ok: state.ok ?? 0,
-		fail: state.fail ?? 0,
-		passed: state.passed ?? 0,
+		ok,
+		fail,
+		passed: count(state.passed),
 		total,
-		rate: total ? Math.round(((state.ok ?? 0) / total) * 100) : null,
+		rate: total ? Math.round((ok / total) * 100) : null,
 		average: finished.length ? `${(finished.reduce((sum, entry) => sum + entry.ms, 0) / finished.length / 1000).toFixed(1)} 秒` : "",
 	};
 	return {

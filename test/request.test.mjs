@@ -200,12 +200,17 @@ test("看不懂的请求（不是 JSON / 没有消息 / 没有请求体）原样
 		assert.equal(surge.notifications.length, index + 1, "每放行一条请求，弹一条通知");
 	}
 	assert.equal(surge.calls.length, 0);
-	for (const note of surge.notifications) {
+	// 没有请求体多半是超过了模块的 max-size（带大照片时最常见），提示要说清楚，别让人以为脚本坏了
+	const notes = surge.notifications;
+	for (const note of notes.slice(0, -1)) {
 		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "请求格式看不懂，已交给千问"]);
 		assert.equal(note.body, "这条请求不是预期的 Siri 对话，没有用你的模型。\n把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。");
 		assert.equal(note.options, undefined, "没有点击动作");
 	}
-	assert.ok(!JSON.stringify(surge.notifications).includes("不是 JSON"), "通知里不写请求的内容");
+	const empty = notes.at(-1);
+	assert.deepEqual([empty.title, empty.subtitle], ["Siri 大模型", "请求内容为空，已交给千问"]);
+	assert.match(empty.body, /照片太大/);
+	assert.ok(!JSON.stringify(notes).includes("不是 JSON"), "通知里不写请求的内容");
 });
 
 test("通知只用在「请求交给了千问」的时候：正常回答、模型报错、没配好都显示在 Siri 里，不弹通知", async t => {

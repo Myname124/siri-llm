@@ -65,6 +65,24 @@ function readRequest(raw, headers) {
 }
 
 /**
+ * 请求没能用上你的模型时，通知里该说什么。
+ * 请求体为空多半是 Surge 因为超过了模块的 max-size 没把内容交过来（带大照片时最常见），
+ * 这时说「格式看不懂」会让人以为脚本坏了，所以单独说明。
+ * @param {string|object|undefined} raw `$request.body`
+ * @returns {{title:string,body:string}} 通知的副标题和正文
+ */
+function passThroughNotice(raw) {
+	const empty = raw === undefined || raw === null || (typeof raw === "string" && !raw.trim());
+	if (empty) {
+		return {
+			title: "请求内容为空，已交给千问",
+			body: lines("这次请求的内容是空的，多半是照片太大，超过了模块能读的大小（4 MB）。", "把照片换小一点再问一次，或者直接在设置面板里关掉「视觉智能」。", "为了不影响使用，这次已经原样交给千问了。"),
+		};
+	}
+	return { title: "请求格式看不懂，已交给千问", body: lines("这条请求不是预期的 Siri 对话，没有用你的模型。", "把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。") };
+}
+
+/**
  * 请求模型。上游不接受工具时一级一级去掉再试：画图和联网都带着的话，先只去掉联网工具（画图照旧），还不行再全去掉（这时只能聊天，不能画图、不能联网搜索）。
  * @param {object} cfg resolveConfig 的成功结果（有 serverTools 的话一并带上）
  * @param {object[]} input 内部消息
@@ -144,7 +162,7 @@ async function see(cfg, messages, started) {
 	try {
 		const reply = await callModel(cfg, messages, { system: cfg.visionPrompt, timeout: secondsLeft(started, cfg.timeout) });
 		const text = reply.text.trim();
-		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : failure(cfg, "模型没有返回内容。");
+		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : failure(cfg, reply.emptyReason || "模型没有返回内容。");
 	} catch (error) {
 		return failure(cfg, reasonOf(error), imageHint(error));
 	}
@@ -171,7 +189,7 @@ async function converse(cfg, messages, started) {
 	const call = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
 	if (call) return drawImage(cfg, messages, call, reply.text, left);
 	const text = reply.text.trim();
-	return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : fail("模型没有返回内容。");
+	return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : fail(reply.emptyReason || "模型没有返回内容。");
 }
 
 /**
@@ -222,7 +240,8 @@ export async function run() {
 		const request = readRequest(globalThis.$request?.body, globalThis.$request?.headers);
 		if (!request) {
 			log.warn("请求体不是预期的 Siri 格式，已原样放行");
-			notifyPassThrough("请求格式看不懂，已交给千问", lines("这条请求不是预期的 Siri 对话，没有用你的模型。", "把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。"));
+			const notice = passThroughNotice(globalThis.$request?.body);
+			notifyPassThrough(notice.title, notice.body);
 			return finish({});
 		}
 

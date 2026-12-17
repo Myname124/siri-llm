@@ -101,7 +101,7 @@ export function buildImageRequest(image, prompt, images = []) {
  */
 function geminiImage(json) {
 	const candidate = json.candidates?.[0];
-	const parts = candidate?.content?.parts ?? [];
+	const parts = (Array.isArray(candidate?.content?.parts) ? candidate.content.parts : []).filter(part => part && typeof part === "object");
 	for (const part of parts) {
 		const blob = part.inlineData ?? part.inline_data;
 		if (!part.thought && blob?.data) return { b64: blob.data };
@@ -132,10 +132,11 @@ export function parseImageResponse(status, body, contentType) {
 	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
 	let json;
 	try {
-		json = JSON.parse(body);
+		json = JSON.parse(body.replace(/^\uFEFF/, ""));
 	} catch {
 		throw notJsonError(status, body, contentType);
 	}
+	if (!json || typeof json !== "object") throw new UpstreamError("上游返回的内容看不懂（不是 JSON 对象）。");
 	if (json.error) throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json))}`);
 	if (Array.isArray(json.candidates) || json.promptFeedback) return geminiImage(json);
 	// OpenAI 风格是 data[]；硅基流动等是 images[]

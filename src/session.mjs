@@ -21,6 +21,25 @@ function readSessions() {
 
 const charsOf = messages => messages.reduce((sum, message) => sum + message.parts.reduce((count, part) => count + (part.text?.length ?? 0), 0), 0);
 
+/**
+ * 一条存下来的消息是否还算数。旧版本写下的、写到一半的、被别的脚本改过的数据都可能不合形状，
+ * 直接拿去用会在后面某处抛错，整次请求就退回千问了。
+ * @param {unknown} message 存下来的消息
+ * @returns {boolean} 形状对得上返回 true
+ */
+const isStoredMessage = message =>
+	Boolean(message) && typeof message === "object" && Array.isArray(message.parts) && message.parts.every(part => part && typeof part === "object" && (part.type === "text" ? typeof part.text === "string" : part.type === "image" ? typeof part.data === "string" : false));
+
+/**
+ * 把存下来的消息过滤成能用的。
+ * @param {unknown} messages 存下来的消息列表
+ * @returns {{role:string,parts:object[]}[]} 形状对得上的消息（可能为空）
+ */
+const usableMessages = messages =>
+	(Array.isArray(messages) ? messages : [])
+		.filter(isStoredMessage)
+		.map(message => ({ role: message.role === "assistant" ? "assistant" : "user", parts: message.parts }));
+
 /** 太长就从最早的开始丢，并保证开头是用户说的话 */
 function fit(messages) {
 	let kept = messages.slice(-KEEP_MESSAGES);
@@ -56,7 +75,7 @@ function save(entries) {
  */
 export function recallConversation(id, now = Date.now()) {
 	const entry = readSessions()[id];
-	return Array.isArray(entry?.messages) && now - entry.t < KEEP_MS ? entry.messages : [];
+	return Array.isArray(entry?.messages) && now - entry.t < KEEP_MS ? usableMessages(entry.messages) : [];
 }
 
 /**
@@ -70,8 +89,11 @@ export function recallConversation(id, now = Date.now()) {
  */
 export function rememberConversation(id, messages, now = Date.now()) {
 	try {
-		const kept = fit(messages);
-		const others = Object.entries(readSessions()).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
+		const kept = fit(usableMessages(messages));
+		const others = Object.entries(readSessions())
+			.filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages))
+			.map(([key, entry]) => [key, { ...entry, messages: usableMessages(entry.messages) }])
+			.filter(([, entry]) => entry.messages.length > 0);
 		if (kept.length) others.push([id, { t: now, messages: kept }]);
 		const entries = others.slice(-KEEP_SESSIONS);
 		try {
