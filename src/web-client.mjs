@@ -893,10 +893,10 @@ export function client(boot) {
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
 		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
-		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "test", "image"] },
+		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "reasoning", "search", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
-		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "reasoning", "maintenance", "about"] },
+		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
 	];
 
 	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, reasoning: reasoningCard, maintenance: maintenanceCard, about: aboutCard };

@@ -5,7 +5,7 @@ homepage: 'https://github.com/Myname124/siri-llm'
 icon: 'https://raw.githubusercontent.com/Myname124/siri-llm/main/icons/siri-llm.png'
 category: 'AI'
 date: '2026-12-17'
-version: '1.7.0'
+version: '1.8.0'
 arguments-version: 1
 arguments:
   Provider:
@@ -224,17 +224,17 @@ tiles:
 
 script-providers:
   SiriLLM.request:
-    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.request.js
+    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.request.js?v=1.8.0
     interval: 86400
   SiriLLM.account:
-    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.account.js
+    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.account.js?v=1.8.0
     interval: 86400
   SiriLLM.image:
-    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.image.js
+    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.image.js?v=1.8.0
     interval: 86400
   SiriLLM.web:
-    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.web.js
+    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.web.js?v=1.8.0
     interval: 86400
   SiriLLM.panel:
-    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.panel.js
+    url: https://raw.githubusercontent.com/Myname124/siri-llm/main/dist/SiriLLM.panel.js?v=1.8.0
     interval: 86400

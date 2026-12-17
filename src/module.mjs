@@ -21,10 +21,16 @@ const HOOKS = [
 const WHAT = "把 Siri 的通用问答和画图改成用你自己的大模型，写作工具和视觉智能也一并接管，每一项都能单独开关。";
 const MODELS = "支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。";
 
-/** 脚本的地址：给了前缀就是网址，没给就是文件名（和模块放在同一个目录里用） */
-const scriptUrl = scriptBase => name => {
+/**
+ * 脚本的地址：给了前缀就是网址，没给就是文件名（和模块放在同一个目录里用）。
+ * 网址后面带 ?v=<版本号>：raw 链接有 5 分钟缓存，各工具自己也会缓存脚本，
+ * 版本号一变地址就变，升级后必定拿到新脚本，不会还跑旧的。
+ */
+const scriptUrl = (scriptBase, version = "") => name => {
 	const file = `SiriLLM.${name}.js`;
-	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}` : file;
+	if (!scriptBase) return file;
+	const query = version ? `?v=${encodeURIComponent(version)}` : "";
+	return `${scriptBase.replace(/\/+$/, "")}/${file}${query}`;
 };
 
 /** 图标地址：脚本前缀以 /dist 结尾才写，固定是仓库里的 icons/siri-llm.png；前缀不是这个形状（或没给）就没有图标 */
@@ -37,7 +43,7 @@ const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? ICON : "");
  * @returns {string} 模块文件内容
  */
 export function renderModule({ version, date, scriptBase = "" }) {
-	const at = scriptUrl(scriptBase);
+	const at = scriptUrl(scriptBase, version);
 	const icon = iconUrl(scriptBase);
 	const argument = ARGUMENTS.map(({ name }) => `${name}="{{{${name}}}}"`).join("&");
 	const defaults = ARGUMENTS.map(({ name, value }) => `${name}:"${value}"`).join(",");
@@ -88,8 +94,8 @@ function loonArgument({ name, value, options, desc }) {
  * @param {{date:string,scriptBase?:string}} options date 是 YYYY-MM-DD HH:mm:ss；scriptBase 同 renderModule
  * @returns {string} 插件文件内容
  */
-export function renderLoon({ date, scriptBase = "" }) {
-	const at = scriptUrl(scriptBase);
+export function renderLoon({ version = "", date, scriptBase = "" }) {
+	const at = scriptUrl(scriptBase, version);
 	const icon = iconUrl(scriptBase);
 	const names = ARGUMENTS.map(({ name }) => name);
 	const scripts = HOOKS.map(({ name, pattern, body, binary, timeout, logOnly, tag }) => {
@@ -125,8 +131,8 @@ export function renderLoon({ date, scriptBase = "" }) {
  * @param {{scriptBase?:string}} options scriptBase 同 renderModule
  * @returns {string} 重写文件内容
  */
-export function renderQuanX({ scriptBase = "" }) {
-	const at = scriptUrl(scriptBase);
+export function renderQuanX({ version = "", scriptBase = "" }) {
+	const at = scriptUrl(scriptBase, version);
 	return [...HOOKS.map(({ name, pattern, wait }) => `${pattern} url ${wait ? "script-analyze-echo-response" : "script-echo-response"} ${at(name)}`), "", `hostname = ${HOSTS.join(", ")}`, ""].join("\n");
 }
 
@@ -165,7 +171,7 @@ const stashJson = names => yamlText(`{${names.map(name => `"${name}":\${args.${n
  * @returns {string} 覆写文件内容
  */
 export function renderStash({ version, date, scriptBase = "" }) {
-	const at = scriptUrl(scriptBase);
+	const at = scriptUrl(scriptBase, version);
 	const icon = iconUrl(scriptBase);
 	const names = ARGUMENTS.map(({ name }) => name);
 	const scripts = HOOKS.flatMap(({ name, pattern, body, binary, timeout, logOnly }) => [
@@ -221,7 +227,7 @@ export function renderStash({ version, date, scriptBase = "" }) {
  * @returns {string} 模块文件内容
  */
 export function renderShadowrocket({ version, date, scriptBase = "" }) {
-	const at = scriptUrl(scriptBase);
+	const at = scriptUrl(scriptBase, version);
 	const icon = iconUrl(scriptBase);
 	const scripts = HOOKS.map(({ name, pattern, body, binary, timeout }) => {
 		const options = ["type=http-request", `pattern=${pattern}`, `script-path=${at(name)}`, ...(body ? ["requires-body=true", `max-size=${body}`] : []), ...(binary ? ["binary-body-mode=1"] : []), `timeout=${timeout}`, "engine=webview"];
