@@ -225,6 +225,8 @@ export function resolveConfig(args) {
 		...base,
 		...(search && { serverTools: search.tools }),
 		maxTokens: maxTokens > 0 ? maxTokens : undefined,
+		// 思考强度：自由填写，留空表示不改（各家的取值见 providers.mjs 的 reasoningParams）
+		reasoning: text("Reasoning").trim(),
 		timeout: Math.min(TIMEOUT.max, Math.max(TIMEOUT.min, Number.parseInt(text("Timeout"), 10) || TIMEOUT.default)),
 		policy: text("Policy") || undefined,
 		system: text("SystemPrompt") || defaultSystemPrompt(image?.ok === true),

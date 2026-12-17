@@ -3,6 +3,7 @@ import { fetch, wait } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
 import { log } from "./log.mjs";
 import { describeNow } from "./now.mjs";
+import { reasoningParams } from "./providers.mjs";
 import { DEFAULT_AZURE_VERSION } from "./urls.mjs";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
@@ -219,11 +220,15 @@ function anthropicMessages(messages) {
  */
 export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens, tools, serverTools } = {}) {
 	const headers = requestHeaders(cfg, { "Content-Type": "application/json" });
-	const finish = (url, body) => ({ url, headers, body: JSON.stringify({ ...body, ...cfg.body }) });
+	// 思考强度：用户在设置里选了就覆盖预设的默认值（预设里 Grok 默认 low、luna 强制 none、DeepSeek 关思考）
+	const reasoning = reasoningParams(cfg.reasoning, cfg);
+	const finish = (url, body) => ({ url, headers, body: JSON.stringify({ ...body, ...cfg.body, ...reasoning.body }) });
 	if (cfg.format === "anthropic") {
+		// Claude 开了思考时必须把 max_tokens 调到比 budget_tokens 大，否则上游直接 400
+		const limit = reasoning.maxTokens && (!maxTokens || maxTokens < reasoning.maxTokens) ? reasoning.maxTokens : maxTokens;
 		const body = {
 			model: cfg.model,
-			max_tokens: maxTokens || ANTHROPIC_DEFAULT_MAX_TOKENS,
+			max_tokens: limit || ANTHROPIC_DEFAULT_MAX_TOKENS,
 			system,
 			messages: anthropicMessages(messages),
 		};

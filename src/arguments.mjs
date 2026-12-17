@@ -45,7 +45,20 @@ export const ARGUMENTS = [
 	{ name: "ComposePrompt", value: "", desc: ["[创作] 系统提示词", "写作工具里的「撰写」用。留空用内置的。", "里面不要出现英文双引号。", "输出格式的要求（正文加三条修改建议）会自动附在后面，不用写。"] },
 	{ name: "VisionPrompt", value: "", desc: ["[视觉智能] 系统提示词", "相机识图用。留空用内置的。", "里面不要出现英文双引号。"] },
 	{ name: "MaxTokens", value: "", desc: ["[通用] 回答最多多少 token", "留空由服务商决定（Claude 默认 16000）。"] },
-	{ name: "Timeout", value: "60", desc: ["[通用] 最多等多少秒", "要等模型写完才会显示，画图更慢。", "范围 10 到 110，默认 60。"] },
+	{
+		name: "Reasoning",
+		value: "",
+		desc: [
+			"[通用] 思考强度，可以自己填",
+			"留空不改服务商的默认值。",
+			"OpenAI 兼容（含 Grok、Gemini、中转、自定义）：原样当 reasoning_effort 发出去，",
+			"    常见写法 none、minimal、low、medium、high，也可以填服务商自己认的值。",
+			"Claude 格式：填数字就是思考预算 token（如 4096），也可以填 low、medium、high。",
+			"DeepSeek：只分开和关，填 none 关掉，填别的都算打开。",
+			"关掉思考能明显变快，调高会更准但更慢，记得把 Timeout 一起调大。",
+		],
+	},
+	{ name: "Timeout", value: "60", desc: ["[通用] 最多等多少秒", "要等模型写完才会显示，画图更慢。", "思考强度调高后要留足时间。", "范围 10 到 110，默认 60。"] },
 	{ name: "Policy", value: "", desc: ["[通用] 请求模型时走哪个策略", "留空按你的规则自动选。", "连不上时，填你的代理策略组名称。"] },
 	{
 		name: "AccountText",

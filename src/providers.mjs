@@ -49,6 +49,7 @@ export const PROVIDERS = {
 		model: "grok-4.7",
 		vision: true,
 		// 默认强度 high 很慢（官方示例 15 到 47 秒，low 只要 2 到 9 秒）；grok-4.3 到 4.7 都认 reasoning_effort
+		// 用户可以在「思考强度」里改，这里的 low 只是没选时的默认值
 		body: model => (/^grok-4\.[3-7]$/i.test(model) ? { reasoning_effort: "low" } : {}),
 		site: "https://grok.com",
 		// max_tokens 已弃用；max_completion_tokens 只限可见的回答，不把推理算进去
@@ -64,6 +65,7 @@ export const PROVIDERS = {
 		model: "gpt-6-luna",
 		vision: true,
 		// Chat Completions 里 GPT-6 系列只有 reasoning_effort 为 none 才能带工具（画图要用）；gpt-6.2-sol 等拒收 none，所以只给 luna 带
+		// 用户可以在「思考强度」里改；选了非 none 的值时画图可能不可用，面板里会提示
 		body: model => (/^gpt-6-luna$/i.test(model) ? { reasoning_effort: "none" } : {}),
 		site: "https://chatgpt.com",
 		maxTokensField: "max_completion_tokens",
@@ -100,6 +102,43 @@ export const PROVIDERS = {
 
 /** 没填 Provider 时用哪一家 */
 export const DEFAULT_PROVIDER = "grok";
+
+/**
+ * 思考强度的快捷选项（面板里做成提示，模块参数里也列出来）。
+ * 这个值本身是自由填写的：OpenAI 兼容的会原样当成 reasoning_effort 发出去，
+ * Claude 格式的可以填档位名或直接填预算 token 数。
+ */
+export const REASONING_LEVELS = ["none", "low", "medium", "high"];
+
+/** Claude 的思考预算（token）：填档位名时换算成这个数 */
+const ANTHROPIC_BUDGET = { minimal: 1024, low: 1024, medium: 4096, high: 16000 };
+
+/** 表示「关掉思考」的各种写法 */
+const REASONING_OFF = /^(none|off|disabled|false|no|0)$/i;
+
+/**
+ * 把用户填的思考强度翻译成各家的请求参数。留空表示不改，和以前一样。
+ * - OpenAI 兼容（含 Grok、Gemini 兼容层、中转、自定义）：原样当 reasoning_effort
+ * - Claude：填数字就是 budget_tokens，填档位名按 ANTHROPIC_BUDGET 换算（必须同时调大 max_tokens，见 llm.mjs）
+ * - DeepSeek：只区分开 / 关，非「关」的写法都当开启
+ * @param {string} effort 用户填的思考强度
+ * @param {{format:string,provider:string}} cfg 服务商信息
+ * @returns {{body:object,maxTokens?:number}} 要合并进请求体的参数，以及需要顺带调大的 max_tokens
+ */
+export function reasoningParams(effort, { format, provider }) {
+	// 只认 ASCII：模块参数里可能混进中文（比如「很高」），发出去上游只会报 400
+	const value = String(effort ?? "").trim().replace(/[^\x20-\x7e]/g, "");
+	if (!value) return { body: {} };
+	const off = REASONING_OFF.test(value);
+	if (provider === "deepseek") return { body: { thinking: { type: off ? "disabled" : "enabled" } } };
+	if (format === "anthropic") {
+		if (off) return { body: { thinking: { type: "disabled" } } };
+		// 填数字就直接当预算；填档位名按表换算；认不出来时给一个能用的中等预算
+		const budget = /^\d+$/.test(value) ? Number(value) : (ANTHROPIC_BUDGET[value.toLowerCase()] ?? ANTHROPIC_BUDGET.medium);
+		return { body: { thinking: { type: "enabled", budget_tokens: budget } }, maxTokens: budget + 1024 };
+	}
+	return { body: { reasoning_effort: off ? "none" : value } };
+}
 
 /** 常见的别名 */
 const ALIASES = { xai: "grok", anthropic: "claude", gpt: "openai", chatgpt: "openai", google: "gemini", custom: "relay", 中转: "relay" };

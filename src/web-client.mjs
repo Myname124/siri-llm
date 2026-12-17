@@ -763,6 +763,89 @@ export function client(boot) {
 		);
 	};
 
+	/** 当前这个服务商会把思考强度翻译成什么，让用户填完能确认自己填对了 */
+	const reasoningPreview = () => {
+		const item = provider();
+		const format = item.relay ? val("RelayFormat") || "openai" : item.custom ? item.format || "openai" : item.id === "claude" ? "anthropic" : "openai";
+		const value = val("Reasoning").trim();
+		if (!value) return "留空，不改服务商的默认值。";
+		const off = /^(none|off|disabled|false|no|0)$/i.test(value);
+		if (item.id === "deepseek") return off ? "会关掉 DeepSeek 的思考。" : "会打开 DeepSeek 的思考（它只分开和关，不区分档位）。";
+		if (format === "anthropic") {
+			if (off) return "会关掉 Claude 的思考。";
+			const budget = /^\d+$/.test(value) ? Number(value) : ({ minimal: 1024, low: 1024, medium: 4096, high: 16000 }[value.toLowerCase()] ?? 4096);
+			return "会按 " + budget + " token 的思考预算发给 Claude，并把回答长度上限一起调大。";
+		}
+		return "会按 reasoning_effort: " + (off ? "none" : value) + " 发出去。";
+	};
+
+	/** 思考强度：常用档位点一下就填上，也可以自己填服务商认的其它值 */
+	const reasoningCard = () => {
+		const name = "Reasoning";
+		const preview = h("p", { class: "hint" });
+		const chips = [];
+		const refresh = () => {
+			for (const chip of chips) chip.setAttribute("aria-pressed", chip.getAttribute("data-value") === input.value.trim() ? "true" : "false");
+			preview.textContent = reasoningPreview();
+		};
+		const input = h("input", {
+			type: "text",
+			value: val(name),
+			placeholder: "留空跟随默认",
+			autocomplete: "off",
+			autocapitalize: "off",
+			autocorrect: "off",
+			spellcheck: "false",
+			enterkeyhint: "done",
+			oninput: () => {
+				edit(name, input.value);
+				refresh();
+			},
+		});
+		for (const [value, text] of [["none", "关"], ["low", "低"], ["medium", "中"], ["high", "高"]]) {
+			chips.push(
+				h(
+					"button",
+					{
+						type: "button",
+						class: "chip-btn",
+						"data-value": value,
+						"aria-pressed": "false",
+						onclick: () => {
+							// 再点一次同一个档位就取消，回到跟随默认
+							const next = input.value.trim() === value ? "" : value;
+							input.value = next;
+							edit(name, next);
+							refresh();
+						},
+					},
+					text,
+				),
+			);
+		}
+		const node = h(
+			"section",
+			{ class: "card" },
+			h("div", { class: "card-head" }, grow(h("h2", {}, "思考强度"), h("p", { class: "hint" }, "让模型想多久。关掉更快，调高更准但更慢。"))),
+			h("div", { class: "row" }, h("span", { class: "label", onclick: () => input.focus() }, "强度"), input),
+			h("div", { class: "row chips" }, ...chips),
+			preview,
+			h(
+				"p",
+				{ class: "foot" },
+				[
+					"留空：不改服务商的默认值。",
+					"OpenAI 兼容（Grok、Gemini、中转、自定义）：原样当成 reasoning_effort，除了上面四档也可以填服务商认的其它值。",
+					"Claude 格式：填数字就是思考预算 token（如 4096），也可以填 low、medium、high。",
+					"DeepSeek：只分开和关，填 none 关掉，填别的都算打开。",
+					"调高之后记得把「通用」里的「最多等待」一起调大。",
+				].join("\n"),
+			),
+		);
+		refresh();
+		return node;
+	};
+
 	const maintenanceCard = () => {
 		const count = view.saved.filter(name => !name.startsWith("Custom")).length;
 		const customs = idsOf(saved).length;
@@ -813,10 +896,10 @@ export function client(boot) {
 		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
-		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
+		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "reasoning", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, reasoning: reasoningCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {

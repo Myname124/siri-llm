@@ -124,6 +124,11 @@ const RULES = {
 		return value.length > LIMIT.prompt ? fail(`系统提示词太长了，最多 ${LIMIT.prompt} 个字。`) : ok(value);
 	},
 	MaxTokens: integer("回答长度上限", 1, 1_000_000),
+	// 思考强度：自由填写，各家取值不一样（none / minimal / low / medium / high / 4096 …），只限制长度和字符
+	Reasoning: raw => {
+		const line = singleLine(raw, "思考强度", LIMIT.line);
+		return line.error || /^[\x20-\x7e]*$/.test(line.value) ? line : fail("思考强度只能填英文和符号，比如 none、low、medium、high 或 4096。");
+	},
 	Timeout: integer("最多等待的秒数", TIMEOUT.min, TIMEOUT.max),
 	Policy: raw => singleLine(raw, "请求策略", LIMIT.line),
 	AccountText: raw => singleLine(raw, "账号名格式", LIMIT.line),
